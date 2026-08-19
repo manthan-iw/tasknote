@@ -1,6 +1,8 @@
 import {
   collection,
   addDoc,
+  deleteDoc,
+  doc,
   query,
   where,
   onSnapshot,
@@ -65,6 +67,19 @@ export const sendMessage = async (channel, sender, text) => {
   return msgObj;
 };
 
+export const deleteMessage = async (channel, messageId) => {
+  if (localMessages[channel]) {
+    localMessages[channel] = localMessages[channel].filter((m) => m.id !== messageId);
+  }
+  try {
+    if (!messageId.startsWith("local_")) {
+      await deleteDoc(doc(db, MESSAGES_COLLECTION, messageId));
+    }
+  } catch (err) {
+    console.warn("Delete message warning:", err.message);
+  }
+};
+
 export const subscribeToChannelMessages = (channel, callback) => {
   const initial = localMessages[channel] || [];
   callback([...initial]);
@@ -97,3 +112,4 @@ export const subscribeToChannelMessages = (channel, callback) => {
     }
   );
 };
+

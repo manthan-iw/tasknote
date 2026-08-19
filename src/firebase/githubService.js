@@ -62,3 +62,8 @@ export const createPullRequest = (prData) => {
   localPrs = [newPr, ...localPrs];
   return newPr;
 };
+
+export const deletePullRequest = (prId) => {
+  localPrs = localPrs.filter((p) => p.id !== prId);
+  return localPrs;
+};

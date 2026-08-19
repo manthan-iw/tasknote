@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from "react";
-import { Folder, Plus, Layers, CheckCircle2, Clock, Users, X } from "lucide-react";
-import { subscribeToProjects, addProject } from "../firebase/projectService";
+import { Folder, Plus, Layers, Trash2, X } from "lucide-react";
+import { subscribeToProjects, addProject, deleteProject } from "../firebase/projectService";
 import { subscribeToAllTasks } from "../firebase/taskService";
 import TaskCard from "../components/Tasks/TaskCard";
 import AddTaskModal from "../components/Tasks/AddTaskModal";
@@ -38,6 +38,18 @@ export default function ProjectsPage() {
       setShowAddProject(false);
     } catch {
       toast.error("Failed to create project");
+    }
+  };
+
+  const handleDeleteProject = async (e, p) => {
+    e.stopPropagation();
+    if (!window.confirm(`Are you sure you want to delete project "${p.name}"?`)) return;
+    try {
+      await deleteProject(p.id);
+      toast.success("Project deleted 🗑️");
+      if (selectedProjectId === p.id) setSelectedProjectId("all");
+    } catch {
+      toast.error("Failed to delete project");
     }
   };
 
@@ -106,7 +118,17 @@ export default function ProjectsPage() {
                 <span className="column-badge" style={{ background: "rgba(255,255,255,0.08)", color: p.color || "var(--cyan-light)" }}>
                   {p.code || "PROJ"}
                 </span>
-                <span style={{ fontSize: 12, color: "var(--text-muted)", fontWeight: 600 }}>{pTasks.length} Issues</span>
+                <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                  <span style={{ fontSize: 12, color: "var(--text-muted)", fontWeight: 600 }}>{pTasks.length} Issues</span>
+                  <button
+                    type="button"
+                    title="Delete Project"
+                    onClick={(e) => handleDeleteProject(e, p)}
+                    style={{ background: "none", border: "none", color: "var(--red-light)", cursor: "pointer", padding: 2 }}
+                  >
+                    <Trash2 size={14} />
+                  </button>
+                </div>
               </div>
 
               <div style={{ fontWeight: 700, fontSize: 16, margin: "10px 0 4px" }}>{p.name}</div>

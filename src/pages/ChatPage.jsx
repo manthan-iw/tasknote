@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from "react";
-import { MessageSquare, Send, Hash, User } from "lucide-react";
-import { CHANNELS, subscribeToChannelMessages, sendMessage } from "../firebase/chatService";
+import { MessageSquare, Send, Hash, Trash2 } from "lucide-react";
+import { CHANNELS, subscribeToChannelMessages, sendMessage, deleteMessage } from "../firebase/chatService";
 import { useAuth } from "../context/AuthContext";
 import toast from "react-hot-toast";
 
@@ -30,6 +30,12 @@ export default function ChatPage() {
     if (newMsg) {
       setMessages((prev) => [...prev, newMsg]);
     }
+  };
+
+  const handleDeleteMessage = async (msgId) => {
+    await deleteMessage(activeChannel, msgId);
+    setMessages((prev) => prev.filter((m) => m.id !== msgId));
+    toast.success("Message deleted 🗑️");
   };
 
   const channelObj = CHANNELS.find((c) => c.id === activeChannel) || CHANNELS[0];
@@ -71,13 +77,23 @@ export default function ChatPage() {
             const isMe = m.senderId === user?.uid;
             return (
               <div key={m.id} className={`chat-message-bubble ${isMe ? "me" : ""}`}>
-                <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 4 }}>
-                  <span style={{ fontSize: 12, fontWeight: 700, color: isMe ? "var(--purple-light)" : "var(--cyan-light)" }}>
-                    {m.senderName}
-                  </span>
-                  <span style={{ fontSize: 10, color: "var(--text-muted)" }}>
-                    {m.createdAt ? new Date(m.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : ""}
-                  </span>
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 4, gap: 12 }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                    <span style={{ fontSize: 12, fontWeight: 700, color: isMe ? "var(--purple-light)" : "var(--cyan-light)" }}>
+                      {m.senderName}
+                    </span>
+                    <span style={{ fontSize: 10, color: "var(--text-muted)" }}>
+                      {m.createdAt ? new Date(m.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : ""}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    title="Delete Message"
+                    onClick={() => handleDeleteMessage(m.id)}
+                    style={{ background: "none", border: "none", color: "var(--text-muted)", cursor: "pointer", padding: 2 }}
+                  >
+                    <Trash2 size={12} style={{ color: "var(--red-light)", opacity: 0.7 }} />
+                  </button>
                 </div>
                 <div style={{ fontSize: 14, color: "var(--text-primary)", wordBreak: "break-word" }}>{m.text}</div>
               </div>

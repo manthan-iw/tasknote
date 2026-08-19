@@ -1,6 +1,6 @@
 import React from "react";
-import { Clock, AlertOctagon, Sparkles, FileText, Zap, GitPullRequest, Folder } from "lucide-react";
-import { updateTaskStatus } from "../../firebase/taskService";
+import { Clock, AlertOctagon, Sparkles, FileText, Zap, GitPullRequest, Folder, Trash2 } from "lucide-react";
+import { updateTaskStatus, deleteTask } from "../../firebase/taskService";
 import toast from "react-hot-toast";
 
 export default function TaskCard({ task, onEdit, onOpenTimer, isDragging }) {
@@ -38,6 +38,17 @@ export default function TaskCard({ task, onEdit, onOpenTimer, isDragging }) {
     }
   };
 
+  const handleDelete = async (e) => {
+    e.stopPropagation();
+    if (!window.confirm(`Are you sure you want to delete "${task.title}"?`)) return;
+    try {
+      await deleteTask(task.id);
+      toast.success("Issue deleted 🗑️");
+    } catch {
+      toast.error("Failed to delete issue");
+    }
+  };
+
   const handleDragStart = (e) => {
     e.dataTransfer.setData("text/plain", task.id);
     e.dataTransfer.effectAllowed = "move";
@@ -62,7 +73,17 @@ export default function TaskCard({ task, onEdit, onOpenTimer, isDragging }) {
     >
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 6 }}>
         {getTypeBadge(task.type)}
-        {getPriorityBadge(task.priority)}
+        <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+          {getPriorityBadge(task.priority)}
+          <button
+            type="button"
+            title="Delete Issue"
+            onClick={handleDelete}
+            style={{ background: "none", border: "none", color: "var(--text-muted)", cursor: "pointer", padding: 2 }}
+          >
+            <Trash2 size={13} style={{ color: "var(--red-light)", opacity: 0.8 }} />
+          </button>
+        </div>
       </div>
 
       <div className="task-title">{task.title}</div>
@@ -127,3 +148,4 @@ export default function TaskCard({ task, onEdit, onOpenTimer, isDragging }) {
     </div>
   );
 }
+

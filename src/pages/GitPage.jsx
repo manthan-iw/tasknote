@@ -1,6 +1,6 @@
 import React, { useState } from "react";
-import { GitPullRequest, GitBranch, GitCommit, ExternalLink, Plus, CheckCircle2, AlertCircle, X } from "lucide-react";
-import { INITIAL_REPOS, getPullRequests, createPullRequest } from "../firebase/githubService";
+import { GitPullRequest, GitBranch, Plus, Trash2, X } from "lucide-react";
+import { INITIAL_REPOS, getPullRequests, createPullRequest, deletePullRequest } from "../firebase/githubService";
 import { useAuth } from "../context/AuthContext";
 import toast from "react-hot-toast";
 
@@ -19,10 +19,17 @@ export default function GitPage() {
       repo: form.repo,
       author: user?.displayName || user?.email?.split("@")[0] || "Developer",
     });
-    setPrs(getPullRequests());
+    setPrs([...getPullRequests()]);
     toast.success(`Created Pull Request #${newPr.number} 🚀`);
     setShowModal(false);
     setForm({ title: "", branch: "feature/new-feature", repo: "intelliworkz/taskpulse-web" });
+  };
+
+  const handleDeletePr = (prId, prNumber) => {
+    if (!window.confirm(`Are you sure you want to delete Pull Request #${prNumber}?`)) return;
+    const updated = deletePullRequest(prId);
+    setPrs([...updated]);
+    toast.success(`Pull Request #${prNumber} deleted 🗑️`);
   };
 
   return (
@@ -87,11 +94,24 @@ export default function GitPage() {
                 </div>
               </div>
 
-              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
                 <span style={{ fontSize: 12, color: "var(--text-muted)" }}>💬 {pr.comments}</span>
+                <button
+                  type="button"
+                  title="Delete PR"
+                  onClick={() => handleDeletePr(pr.id, pr.number)}
+                  style={{ background: "none", border: "none", color: "var(--red-light)", cursor: "pointer", padding: 2 }}
+                >
+                  <Trash2 size={15} />
+                </button>
               </div>
             </div>
           ))}
+          {prs.length === 0 && (
+            <div style={{ textAlign: "center", padding: "20px 0", color: "var(--text-muted)", fontSize: 13 }}>
+              No open Pull Requests found.
+            </div>
+          )}
         </div>
       </div>
 

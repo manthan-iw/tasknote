@@ -49,3 +49,11 @@ export const subscribeToProjects = (callback) => {
     }
   );
 };
+
+export const deleteProject = async (projectId) => {
+  try {
+    await deleteDoc(doc(db, PROJECTS_COLLECTION, projectId));
+  } catch (err) {
+    console.warn("Delete project warning:", err.message);
+  }
+};
