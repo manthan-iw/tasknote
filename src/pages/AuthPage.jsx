@@ -29,10 +29,13 @@ export default function AuthPage() {
       }
       navigate("/dashboard");
     } catch (err) {
+      console.error("Auth error:", err.code, err.message);
       const msg = err.code === "auth/invalid-credential" ? "Invalid email or password"
         : err.code === "auth/email-already-in-use" ? "Email already registered"
         : err.code === "auth/weak-password" ? "Password must be at least 6 characters"
-        : "Something went wrong. Please try again.";
+        : err.code === "auth/operation-not-allowed" ? "Email/Password provider disabled in Firebase Console"
+        : err.code === "auth/unauthorized-domain" ? "Domain not authorized in Firebase Console"
+        : err.message || "Something went wrong. Please try again.";
       toast.error(msg);
     } finally {
       setLoading(false);
@@ -46,15 +49,21 @@ export default function AuthPage() {
       toast.success("Signed in with Google! 🚀");
       navigate("/dashboard");
     } catch (err) {
+      console.error("Google Auth error:", err.code, err.message);
       if (err.code === "auth/popup-closed-by-user") {
         toast.error("Sign-in cancelled");
+      } else if (err.code === "auth/unauthorized-domain") {
+        toast.error("Domain tasknote-lac.vercel.app not authorized in Firebase Console");
+      } else if (err.code === "auth/operation-not-allowed") {
+        toast.error("Google Auth provider disabled in Firebase Console");
       } else {
-        toast.error("Failed to sign in with Google. Please try again.");
+        toast.error("Failed to sign in with Google. Please verify Firebase Console configuration.");
       }
     } finally {
       setGoogleLoading(false);
     }
   };
+
 
   return (
     <div className="auth-page">
