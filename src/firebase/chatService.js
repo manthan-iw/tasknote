@@ -19,96 +19,25 @@ export const CHANNELS = [
   { id: "random", name: "#random", desc: "Casual chats and watercooler talk" },
 ];
 
-const INITIAL_MESSAGES = {
-  "general": [
-    { id: "m1", channel: "general", senderId: "system", senderName: "TaskPulse Bot", text: "Welcome to #general chat! Send messages to communicate with your team in real time. 🚀", createdAt: new Date().toISOString() }
-  ],
-  "dev-team": [
-    { id: "m2", channel: "dev-team", senderId: "system", senderName: "Engineering Bot", text: "Welcome to #dev-team. Share pull requests, code reviews, and architecture updates here.", createdAt: new Date().toISOString() }
-  ],
-  "bugs-and-fixes": [
-    { id: "m3", channel: "bugs-and-fixes", senderId: "system", senderName: "QA Bot", text: "Report urgent bugs or regression issues in this channel.", createdAt: new Date().toISOString() }
-  ],
-  "random": [
-    { id: "m4", channel: "random", senderId: "system", senderName: "Watercooler", text: "Coffee breaks, casual chats, and team banter ☕", createdAt: new Date().toISOString() }
-  ]
-};
-
-// Persistent storage in localStorage
-const getLocalMessagesStore = () => {
-  try {
-    const saved = localStorage.getItem("taskpulse_chat_messages");
-    if (saved) return JSON.parse(saved);
-  } catch (err) {
-    console.warn("Failed to load local chat messages from localStorage:", err);
-  }
-  return { ...INITIAL_MESSAGES };
-};
-
-const saveLocalMessagesStore = (store) => {
-  try {
-    localStorage.setItem("taskpulse_chat_messages", JSON.stringify(store));
-  } catch (err) {
-    console.warn("Failed to save local chat messages to localStorage:", err);
-  }
-};
-
-let localMessages = getLocalMessagesStore();
-
 export const sendMessage = async (channel, sender, text) => {
   if (!text || !text.trim()) return;
 
-  const msgObj = {
-    id: `local_${Date.now()}_${Math.random().toString(36).substr(2, 4)}`,
+  const docRef = await addDoc(collection(db, MESSAGES_COLLECTION), {
     channel,
     senderId: sender.uid,
     senderName: sender.displayName || sender.email?.split("@")[0] || "Team Member",
     senderPhoto: sender.photoURL || null,
     text: text.trim(),
-    createdAt: new Date().toISOString(),
-  };
-
-  if (!localMessages[channel]) localMessages[channel] = [];
-  localMessages[channel].push(msgObj);
-  saveLocalMessagesStore(localMessages);
-
-  try {
-    await addDoc(collection(db, MESSAGES_COLLECTION), {
-      channel,
-      senderId: sender.uid,
-      senderName: sender.displayName || sender.email?.split("@")[0] || "Team Member",
-      senderPhoto: sender.photoURL || null,
-      text: text.trim(),
-      createdAt: serverTimestamp(),
-    });
-  } catch (err) {
-    console.warn("Firestore message save warning:", err.message);
-  }
-
-  return msgObj;
+    createdAt: serverTimestamp(),
+  });
+  return docRef.id;
 };
 
 export const deleteMessage = async (channel, messageId) => {
-  if (localMessages[channel]) {
-    localMessages[channel] = localMessages[channel].filter((m) => m.id !== messageId);
-    saveLocalMessagesStore(localMessages);
-  }
-  try {
-    if (!messageId.startsWith("local_")) {
-      await deleteDoc(doc(db, MESSAGES_COLLECTION, messageId));
-    }
-  } catch (err) {
-    console.warn("Delete message warning:", err.message);
-  }
+  await deleteDoc(doc(db, MESSAGES_COLLECTION, messageId));
 };
 
 export const subscribeToChannelMessages = (channel, callback) => {
-  const initial = (localMessages[channel] || []).map((m) => ({
-    ...m,
-    createdAt: new Date(m.createdAt),
-  }));
-  callback([...initial]);
-
   const q = query(
     collection(db, MESSAGES_COLLECTION),
     where("channel", "==", channel)
@@ -117,29 +46,17 @@ export const subscribeToChannelMessages = (channel, callback) => {
   return onSnapshot(
     q,
     (snapshot) => {
-      const firestoreMsgs = snapshot.docs.map((d) => ({
+      const messages = snapshot.docs.map((d) => ({
         id: d.id,
         ...d.data(),
         createdAt: d.data().createdAt?.toDate?.() || new Date(),
       }));
-
-      const map = new Map();
-      (localMessages[channel] || []).forEach((m) =>
-        map.set(m.id, { ...m, createdAt: new Date(m.createdAt) })
-      );
-      firestoreMsgs.forEach((m) => map.set(m.id, m));
-
-      const combined = Array.from(map.values());
-      combined.sort((a, b) => (new Date(a.createdAt) - new Date(b.createdAt)));
-      callback(combined);
+      messages.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+      callback(messages);
     },
     (err) => {
-      console.warn("Chat subscription warning:", err.message);
-      const fallback = (localMessages[channel] || []).map((m) => ({
-        ...m,
-        createdAt: new Date(m.createdAt),
-      }));
-      callback(fallback);
+      console.warn("Chat Firestore subscription warning:", err.message);
+      callback([]);
     }
   );
 };

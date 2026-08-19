@@ -36,10 +36,12 @@ export default function ProjectsPage() {
       toast.success("Project created! 📁");
       setNewProject({ name: "", code: "", description: "", color: "#6366f1" });
       setShowAddProject(false);
-    } catch {
-      toast.error("Failed to create project");
+    } catch (err) {
+      console.error("Create project error:", err);
+      toast.error("Failed to create project: " + (err.message || "Please check Firestore rules"));
     }
   };
+
 
   const handleDeleteProject = async (e, p) => {
     e.stopPropagation();
