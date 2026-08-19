@@ -17,7 +17,7 @@ export default function Sidebar() {
         </NavLink>
         <NavLink to="/tasks" className={({ isActive }) => `nav-item ${isActive ? "active" : ""}`}>
           <CheckSquare size={18} />
-          <span>All Issues</span>
+          <span>All Tasks</span>
         </NavLink>
         <NavLink to="/projects" className={({ isActive }) => `nav-item ${isActive ? "active" : ""}`}>
           <Folder size={18} />

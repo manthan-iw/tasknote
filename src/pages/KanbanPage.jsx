@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { Plus, Search, Filter, Trello, User } from "lucide-react";
+import { Plus, Search, Trello } from "lucide-react";
 import { subscribeToAllTasks } from "../firebase/taskService";
 import { subscribeToTeamMembers } from "../firebase/userService";
 import { useAuth } from "../context/AuthContext";
@@ -13,7 +13,7 @@ export default function KanbanPage() {
   const [teamMembers, setTeamMembers] = useState([]);
   
   // Filters
-  const [assigneeFilter, setAssigneeFilter] = useState("all"); // 'all' | 'me' | uid
+  const [assigneeFilter, setAssigneeFilter] = useState("all");
   const [typeFilter, setTypeFilter] = useState("all");
   const [search, setSearch] = useState("");
 
@@ -31,14 +31,10 @@ export default function KanbanPage() {
   }, []);
 
   const filteredTasks = tasks.filter((t) => {
-    // Assignee filter
     if (assigneeFilter === "me" && t.assigneeId !== user?.uid) return false;
     if (assigneeFilter !== "all" && assigneeFilter !== "me" && t.assigneeId !== assigneeFilter) return false;
-
-    // Type filter
     if (typeFilter !== "all" && t.type !== typeFilter) return false;
 
-    // Search query
     if (search.trim()) {
       const q = search.toLowerCase();
       const matchTitle = t.title?.toLowerCase().includes(q);
@@ -64,7 +60,7 @@ export default function KanbanPage() {
         </div>
 
         <button className="btn btn-primary" onClick={() => { setEditTask(null); setShowModal(true); }}>
-          <Plus size={16} /> Create Issue
+          <Plus size={16} /> Create Task
         </button>
       </div>
 

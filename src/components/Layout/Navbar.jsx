@@ -1,8 +1,9 @@
 import React from "react";
-import { Zap, Plus, LogOut, Clock, User, Shield } from "lucide-react";
+import { Zap, Plus, LogOut, Clock, Shield } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
 import { useHrms } from "../../context/HrmsContext";
 import { Link } from "react-router-dom";
+import NotificationPanel from "./NotificationPanel";
 
 export default function Navbar({ onOpenNewTask }) {
   const { user, logout } = useAuth();
@@ -41,13 +42,16 @@ export default function Navbar({ onOpenNewTask }) {
             className={`btn-punch ${isPunchedIn ? "punch-out" : "punch-in"}`}
             onClick={togglePunch}
           >
-            {isPunchedIn ? "Punch Out" : "Punch In"}
+            {isPunchedIn ? "Punch Out Shift" : "Punch In Shift"}
           </button>
         </div>
 
-        {/* Quick New Issue Button */}
+        {/* Real-time Notification Panel */}
+        <NotificationPanel />
+
+        {/* Quick New Task Button */}
         <button className="btn btn-primary btn-sm" onClick={onOpenNewTask}>
-          <Plus size={16} /> New Issue
+          <Plus size={16} /> New Task
         </button>
 
         {/* User Info & Avatar */}
@@ -62,7 +66,7 @@ export default function Navbar({ onOpenNewTask }) {
               {user?.displayName || user?.email?.split("@")[0]}
             </span>
             <span style={{ fontSize: 11, color: "var(--text-muted)", display: "flex", alignItems: "center", gap: 4 }}>
-              <Shield size={10} style={{ color: "var(--purple-light)" }} /> Member
+              <Shield size={10} style={{ color: "var(--purple-light)" }} /> Tech Lead
             </span>
           </div>
           <button

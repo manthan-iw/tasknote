@@ -30,10 +30,9 @@ export default function ChatPage() {
       await sendMessage(activeChannel, user, currentText);
     } catch (err) {
       console.error("Chat send error:", err);
-      toast.error("Failed to send message: " + (err.message || "Please check Firestore rules"));
+      toast.error("Failed to send message");
     }
   };
-
 
   const handleDeleteMessage = async (msgId) => {
     await deleteMessage(activeChannel, msgId);

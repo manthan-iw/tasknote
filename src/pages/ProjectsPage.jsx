@@ -42,7 +42,6 @@ export default function ProjectsPage() {
     }
   };
 
-
   const handleDeleteProject = async (e, p) => {
     e.stopPropagation();
     if (!window.confirm(`Are you sure you want to delete project "${p.name}"?`)) return;
@@ -94,7 +93,7 @@ export default function ProjectsPage() {
             </div>
             <div>
               <div style={{ fontWeight: 800, fontSize: 16 }}>All Projects Overview</div>
-              <div style={{ fontSize: 12, color: "var(--text-muted)", marginTop: 2 }}>{allTasks.length} Total Issues Across Organization</div>
+              <div style={{ fontSize: 12, color: "var(--text-muted)", marginTop: 2 }}>{allTasks.length} Total Tasks Across Organization</div>
             </div>
           </div>
         </div>
@@ -121,7 +120,7 @@ export default function ProjectsPage() {
                   {p.code || "PROJ"}
                 </span>
                 <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                  <span style={{ fontSize: 12, color: "var(--text-muted)", fontWeight: 600 }}>{pTasks.length} Issues</span>
+                  <span style={{ fontSize: 12, color: "var(--text-muted)", fontWeight: 600 }}>{pTasks.length} Tasks</span>
                   <button
                     type="button"
                     title="Delete Project"
@@ -156,9 +155,9 @@ export default function ProjectsPage() {
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 18 }}>
           <div style={{ fontSize: 16, fontWeight: 700, display: "flex", alignItems: "center", gap: 8 }}>
             <Layers size={18} style={{ color: "var(--cyan)" }} />
-            {selectedProjectId === "all" ? "All Project Issues" : `Issues in Project: ${projects.find((p) => p.id === selectedProjectId)?.name}`}
+            {selectedProjectId === "all" ? "All Project Tasks" : `Tasks in Project: ${projects.find((p) => p.id === selectedProjectId)?.name}`}
           </div>
-          <span className="column-badge">{displayedTasks.length} issues</span>
+          <span className="column-badge">{displayedTasks.length} tasks</span>
         </div>
 
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(280px, 1fr))", gap: 16 }}>
@@ -167,7 +166,7 @@ export default function ProjectsPage() {
           ))}
           {displayedTasks.length === 0 && (
             <div style={{ gridColumn: "1 / -1", textAlign: "center", padding: "40px 16px", color: "var(--text-muted)" }}>
-              No issues currently created in this project.
+              No tasks currently created in this project.
             </div>
           )}
         </div>

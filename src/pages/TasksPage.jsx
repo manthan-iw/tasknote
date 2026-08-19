@@ -1,10 +1,11 @@
 import React, { useState, useEffect } from "react";
-import { Plus, Search, CheckSquare, Trash2, Edit2, Clock } from "lucide-react";
-import { subscribeToAllTasks, deleteTask, updateTaskStatus } from "../firebase/taskService";
+import { Plus, Search, CheckSquare, Trash2, Edit2, Clock, FileSpreadsheet } from "lucide-react";
+import { subscribeToAllTasks, deleteTask } from "../firebase/taskService";
 import { subscribeToTeamMembers } from "../firebase/userService";
 import { useAuth } from "../context/AuthContext";
 import AddTaskModal from "../components/Tasks/AddTaskModal";
 import TaskTimerModal from "../components/Tasks/TaskTimerModal";
+import BulkImportModal from "../components/Tasks/BulkImportModal";
 import toast from "react-hot-toast";
 
 export default function TasksPage() {
@@ -19,6 +20,7 @@ export default function TasksPage() {
   const [search, setSearch] = useState("");
 
   const [showModal, setShowModal] = useState(false);
+  const [showBulkModal, setShowBulkModal] = useState(false);
   const [editTask, setEditTask] = useState(null);
   const [timerTask, setTimerTask] = useState(null);
 
@@ -33,12 +35,12 @@ export default function TasksPage() {
 
   const handleDelete = async (id, e) => {
     e.stopPropagation();
-    if (!window.confirm("Are you sure you want to delete this issue?")) return;
+    if (!window.confirm("Are you sure you want to delete this task?")) return;
     try {
       await deleteTask(id);
-      toast.success("Issue deleted");
+      toast.success("Task deleted");
     } catch {
-      toast.error("Failed to delete issue");
+      toast.error("Failed to delete task");
     }
   };
 
@@ -64,16 +66,21 @@ export default function TasksPage() {
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 16 }}>
         <div>
           <h1 style={{ fontSize: 24, fontWeight: 800, display: "flex", alignItems: "center", gap: 10 }}>
-            <CheckSquare style={{ color: "var(--cyan-light)" }} /> All Work & Issues
+            <CheckSquare style={{ color: "var(--cyan-light)" }} /> All Work & Tasks
           </h1>
           <p style={{ color: "var(--text-muted)", fontSize: 13, marginTop: 2 }}>
             Complete tabular view of organization tasks, assignments, and time logs
           </p>
         </div>
 
-        <button className="btn btn-primary" onClick={() => { setEditTask(null); setShowModal(true); }}>
-          <Plus size={16} /> Create Issue
-        </button>
+        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+          <button className="btn btn-secondary" onClick={() => setShowBulkModal(true)}>
+            <FileSpreadsheet size={16} /> Bulk Import (Excel/CSV)
+          </button>
+          <button className="btn btn-primary" onClick={() => { setEditTask(null); setShowModal(true); }}>
+            <Plus size={16} /> Create Task
+          </button>
+        </div>
       </div>
 
       {/* Filter Bar */}
@@ -82,7 +89,7 @@ export default function TasksPage() {
           <Search size={16} style={{ color: "var(--text-muted)" }} />
           <input
             type="text"
-            placeholder="Search issues, assignees, description..."
+            placeholder="Search tasks, assignees, description..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             className="form-input"
@@ -179,7 +186,7 @@ export default function TasksPage() {
             {filteredTasks.length === 0 && (
               <tr>
                 <td colSpan={6} style={{ textAlign: "center", padding: 36, color: "var(--text-muted)" }}>
-                  No issues found matching selected criteria.
+                  No tasks found matching selected criteria.
                 </td>
               </tr>
             )}
@@ -188,6 +195,7 @@ export default function TasksPage() {
       </div>
 
       {showModal && <AddTaskModal onClose={() => { setShowModal(false); setEditTask(null); }} editTask={editTask} />}
+      {showBulkModal && <BulkImportModal onClose={() => setShowBulkModal(false)} />}
       {timerTask && <TaskTimerModal task={timerTask} onClose={() => setTimerTask(null)} />}
     </div>
   );
