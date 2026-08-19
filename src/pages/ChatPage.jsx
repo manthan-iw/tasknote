@@ -25,10 +25,10 @@ export default function ChatPage() {
     if (!text.trim()) return;
     const currentText = text;
     setText("");
-    try {
-      await sendMessage(activeChannel, user, currentText);
-    } catch {
-      toast.error("Failed to send message");
+
+    const newMsg = await sendMessage(activeChannel, user, currentText);
+    if (newMsg) {
+      setMessages((prev) => [...prev, newMsg]);
     }
   };
 
