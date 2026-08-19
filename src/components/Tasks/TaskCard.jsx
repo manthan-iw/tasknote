@@ -1,5 +1,5 @@
 import React from "react";
-import { Clock, AlertOctagon, Sparkles, FileText, Zap, GitPullRequest, Folder, Trash2 } from "lucide-react";
+import { Clock, AlertOctagon, Sparkles, FileText, Zap, Folder, Trash2 } from "lucide-react";
 import { updateTaskStatus, deleteTask } from "../../firebase/taskService";
 import toast from "react-hot-toast";
 
@@ -89,16 +89,11 @@ export default function TaskCard({ task, onEdit, onOpenTimer, isDragging }) {
       <div className="task-title">{task.title}</div>
       {task.description && <div className="task-desc">{task.description}</div>}
 
-      {/* Project & PR badges */}
+      {/* Project badge */}
       <div style={{ display: "flex", alignItems: "center", gap: 8, margin: "6px 0", flexWrap: "wrap" }}>
         {task.projectName && (
           <span style={{ fontSize: 10, fontWeight: 700, color: "var(--cyan-light)", background: "rgba(6,182,212,0.12)", padding: "2px 6px", borderRadius: 4, display: "inline-flex", alignItems: "center", gap: 3 }}>
             <Folder size={10} /> {task.projectName}
-          </span>
-        )}
-        {task.prNumber && (
-          <span style={{ fontSize: 10, fontWeight: 700, color: "var(--purple-light)", background: "rgba(99,102,241,0.12)", padding: "2px 6px", borderRadius: 4, display: "inline-flex", alignItems: "center", gap: 3 }}>
-            <GitPullRequest size={10} /> PR #{task.prNumber}
           </span>
         )}
       </div>
@@ -148,4 +143,3 @@ export default function TaskCard({ task, onEdit, onOpenTimer, isDragging }) {
     </div>
   );
 }
-

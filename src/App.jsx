@@ -8,7 +8,6 @@ import DashboardPage from "./pages/DashboardPage";
 import KanbanPage from "./pages/KanbanPage";
 import TasksPage from "./pages/TasksPage";
 import ProjectsPage from "./pages/ProjectsPage";
-import GitPage from "./pages/GitPage";
 import TeamPage from "./pages/TeamPage";
 import ChatPage from "./pages/ChatPage";
 import HrmsPage from "./pages/HrmsPage";
@@ -49,7 +48,6 @@ function AppRoutes() {
         <Route path="kanban" element={<KanbanPage />} />
         <Route path="tasks" element={<TasksPage />} />
         <Route path="projects" element={<ProjectsPage />} />
-        <Route path="git" element={<GitPage />} />
         <Route path="team" element={<TeamPage />} />
         <Route path="chat" element={<ChatPage />} />
         <Route path="hrms" element={<HrmsPage />} />

@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { X, Plus, Folder, GitBranch } from "lucide-react";
+import { X, Plus, Folder } from "lucide-react";
 import { addTask, updateTask } from "../../firebase/taskService";
 import { subscribeToTeamMembers } from "../../firebase/userService";
 import { subscribeToProjects } from "../../firebase/projectService";
@@ -16,13 +16,9 @@ const EMPTY = {
   estimatedHours: 2,
   assigneeId: "",
   projectId: "proj_1",
-  gitBranch: "",
-  prNumber: "",
   dueDate: "",
   taskDate: "",
 };
-
-const CATEGORIES = ["General", "Development", "Design", "Meeting", "Research", "Review", "Testing", "Documentation", "Other"];
 
 export default function AddTaskModal({ onClose, editTask, defaultDate }) {
   const { user } = useAuth();
@@ -52,8 +48,6 @@ export default function AddTaskModal({ onClose, editTask, defaultDate }) {
         estimatedHours: editTask.estimatedHours || 2,
         assigneeId: editTask.assigneeId || user?.uid || "",
         projectId: editTask.projectId || projects[0]?.id || "proj_1",
-        gitBranch: editTask.gitBranch || "",
-        prNumber: editTask.prNumber || "",
         dueDate: editTask.dueDate || "",
         taskDate: editTask.taskDate || defaultDate || new Date().toISOString().split("T")[0],
       });
@@ -99,8 +93,6 @@ export default function AddTaskModal({ onClose, editTask, defaultDate }) {
           assigneePhoto: selectedMember.photoURL || null,
           projectId: selectedProj.id,
           projectName: selectedProj.name,
-          gitBranch: form.gitBranch,
-          prNumber: form.prNumber ? parseInt(form.prNumber, 10) : null,
           dueDate: form.dueDate || null,
           taskDate: form.taskDate,
         });
@@ -115,7 +107,6 @@ export default function AddTaskModal({ onClose, editTask, defaultDate }) {
           assigneePhoto: selectedMember.photoURL || null,
           projectId: selectedProj.id,
           projectName: selectedProj.name,
-          prNumber: form.prNumber ? parseInt(form.prNumber, 10) : null,
         });
         toast.success("Issue created & assigned 🎯");
       }
@@ -192,18 +183,6 @@ export default function AddTaskModal({ onClose, editTask, defaultDate }) {
                 <option value="medium">🔵 Medium</option>
                 <option value="low">🟢 Low</option>
               </select>
-            </div>
-          </div>
-
-          <div className="form-row">
-            <div className="form-group">
-              <label className="form-label">Git Branch (Optional)</label>
-              <input name="gitBranch" value={form.gitBranch} onChange={handle} placeholder="feature/kanban-dnd" className="form-input" />
-            </div>
-
-            <div className="form-group">
-              <label className="form-label">Linked PR # (Optional)</label>
-              <input name="prNumber" type="number" value={form.prNumber} onChange={handle} placeholder="102" className="form-input" />
             </div>
           </div>
 

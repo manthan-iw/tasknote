@@ -1,6 +1,6 @@
 import React from "react";
 import { NavLink } from "react-router-dom";
-import { LayoutDashboard, Trello, CheckSquare, Folder, GitPullRequest, Users, MessageSquare, Clock, User } from "lucide-react";
+import { LayoutDashboard, Trello, CheckSquare, Folder, Users, MessageSquare, Clock, User } from "lucide-react";
 
 export default function Sidebar() {
   return (
@@ -22,10 +22,6 @@ export default function Sidebar() {
         <NavLink to="/projects" className={({ isActive }) => `nav-item ${isActive ? "active" : ""}`}>
           <Folder size={18} />
           <span>Projects</span>
-        </NavLink>
-        <NavLink to="/git" className={({ isActive }) => `nav-item ${isActive ? "active" : ""}`}>
-          <GitPullRequest size={18} />
-          <span>GitHub & PRs</span>
         </NavLink>
 
         <div className="nav-label" style={{ marginTop: 16 }}>Collaboration</div>
