@@ -10,32 +10,51 @@ import { db } from "./config";
 
 const USERS_COLLECTION = "users";
 
-// Save or update user profile in Firestore (called on login/signup)
+// Save or update user profile in Firestore
 export const saveUserProfile = async (user) => {
-  const ref = doc(db, USERS_COLLECTION, user.uid);
-  const snap = await getDoc(ref);
-  const data = {
-    uid: user.uid,
-    displayName: user.displayName || user.email.split("@")[0],
-    email: user.email,
-    photoURL: user.photoURL || null,
-    lastSeen: serverTimestamp(),
-  };
-  if (!snap.exists()) {
-    data.joinedAt = serverTimestamp();
+  if (!user || !user.uid) return;
+  try {
+    const ref = doc(db, USERS_COLLECTION, user.uid);
+    let snapExists = false;
+    try {
+      const snap = await getDoc(ref);
+      snapExists = snap.exists();
+    } catch (_) {}
+
+    const displayName = user.displayName || (user.email ? user.email.split("@")[0] : "Team Member");
+    const data = {
+      uid: user.uid,
+      displayName,
+      email: user.email || "",
+      photoURL: user.photoURL || null,
+      role: "Engineering / Team Member",
+      lastSeen: serverTimestamp(),
+    };
+    if (!snapExists) {
+      data.joinedAt = serverTimestamp();
+    }
+    await setDoc(ref, data, { merge: true });
+  } catch (err) {
+    console.warn("User profile update warning:", err.message);
   }
-  await setDoc(ref, data, { merge: true });
 };
 
 // Subscribe to all team members (real-time)
 export const subscribeToTeamMembers = (callback) => {
-  return onSnapshot(collection(db, USERS_COLLECTION), (snapshot) => {
-    const members = snapshot.docs.map((d) => ({
-      uid: d.id,
-      ...d.data(),
-      joinedAt: d.data().joinedAt?.toDate?.() || null,
-      lastSeen: d.data().lastSeen?.toDate?.() || null,
-    }));
-    callback(members);
-  });
+  return onSnapshot(
+    collection(db, USERS_COLLECTION),
+    (snapshot) => {
+      const members = snapshot.docs.map((d) => ({
+        uid: d.id,
+        ...d.data(),
+        joinedAt: d.data().joinedAt?.toDate?.() || null,
+        lastSeen: d.data().lastSeen?.toDate?.() || null,
+      }));
+      callback(members);
+    },
+    (err) => {
+      console.warn("Firestore team members subscription warning:", err.message);
+      callback([]);
+    }
+  );
 };

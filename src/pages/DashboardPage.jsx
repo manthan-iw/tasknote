@@ -1,42 +1,43 @@
 import React, { useState, useEffect } from "react";
-import { Plus, CheckCircle, Clock, AlertCircle, TrendingUp, Zap } from "lucide-react";
+import { Plus, CheckCircle, Clock, AlertCircle, TrendingUp, Zap, Users, Shield, Layers } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
-import { subscribeToTasksByDate, subscribeToAllTasks } from "../firebase/taskService";
-import AddTaskModal from "../components/Tasks/AddTaskModal";
+import { useHrms } from "../context/HrmsContext";
+import { subscribeToAllTasks } from "../firebase/taskService";
+import { subscribeToTeamMembers } from "../firebase/userService";
 import TaskCard from "../components/Tasks/TaskCard";
+import AddTaskModal from "../components/Tasks/AddTaskModal";
+import TaskTimerModal from "../components/Tasks/TaskTimerModal";
 import { useNavigate } from "react-router-dom";
-
-function fmt(d) { return d.toISOString().split("T")[0]; }
 
 export default function DashboardPage() {
   const { user } = useAuth();
+  const { isPunchedIn, shiftFormatted, togglePunch } = useHrms();
   const navigate = useNavigate();
-  const today = fmt(new Date());
-  const [todayTasks, setTodayTasks] = useState([]);
+
   const [allTasks, setAllTasks] = useState([]);
+  const [teamMembers, setTeamMembers] = useState([]);
   const [showModal, setShowModal] = useState(false);
   const [editTask, setEditTask] = useState(null);
+  const [timerTask, setTimerTask] = useState(null);
 
   useEffect(() => {
-    if (!user) return;
-    const u1 = subscribeToTasksByDate(user.uid, today, setTodayTasks);
-    const u2 = subscribeToAllTasks(user.uid, setAllTasks);
-    return () => { u1(); u2(); };
-  }, [user]);
+    const unsubTasks = subscribeToAllTasks(setAllTasks);
+    const unsubTeam = subscribeToTeamMembers(setTeamMembers);
+    return () => {
+      unsubTasks();
+      unsubTeam();
+    };
+  }, []);
 
-  const completed = todayTasks.filter((t) => t.status === "completed").length;
-  const pending = todayTasks.filter((t) => t.status === "pending").length;
-  const unsolved = todayTasks.filter((t) => t.status === "unsolved").length;
-  const pct = todayTasks.length ? Math.round((completed / todayTasks.length) * 100) : 0;
+  const myTasks = allTasks.filter((t) => t.assigneeId === user?.uid);
+  const todoCount = myTasks.filter((t) => t.status === "todo").length;
+  const inProgressCount = myTasks.filter((t) => t.status === "in_progress").length;
+  const inReviewCount = myTasks.filter((t) => t.status === "in_review").length;
+  const completedCount = myTasks.filter((t) => t.status === "completed").length;
+  const totalMyTasks = myTasks.length;
 
-  // 7-day streak
-  const weeklyData = Array.from({ length: 7 }, (_, i) => {
-    const d = new Date(); d.setDate(d.getDate() - (6 - i));
-    const dateStr = fmt(d);
-    const dayTasks = allTasks.filter((t) => t.taskDate === dateStr);
-    const done = dayTasks.filter((t) => t.status === "completed").length;
-    return { date: dateStr, label: d.toLocaleDateString("en-US", { weekday: "short" }), total: dayTasks.length, done };
-  });
+  const totalSpentHours = myTasks.reduce((acc, t) => acc + (t.spentHours || 0), 0);
+  const totalEstHours = myTasks.reduce((acc, t) => acc + (t.estimatedHours || 0), 0);
 
   const greet = () => {
     const h = new Date().getHours();
@@ -46,89 +47,113 @@ export default function DashboardPage() {
   };
 
   return (
-    <div className="page-content">
-      {/* Header */}
-      <div className="page-header">
-        <div>
-          <h1 className="page-title">{greet()}, {user?.displayName?.split(" ")[0] || "there"} 👋</h1>
-          <p className="page-subtitle">
-            {new Date().toLocaleDateString("en-US", { weekday: "long", year: "numeric", month: "long", day: "numeric" })}
-          </p>
+    <div style={{ display: "flex", flexDirection: "column", gap: 24 }}>
+      {/* Welcome & HRMS Banner */}
+      <div className="card" style={{ background: "linear-gradient(135deg, rgba(99, 102, 241, 0.12), rgba(6, 182, 212, 0.08))", borderColor: "rgba(99, 102, 241, 0.25)" }}>
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 16 }}>
+          <div>
+            <h1 style={{ fontSize: 24, fontWeight: 800 }}>
+              {greet()}, {user?.displayName?.split(" ")[0] || "Team Member"} 👋
+            </h1>
+            <p style={{ color: "var(--text-muted)", fontSize: 14, marginTop: 4 }}>
+              Enterprise Jira Suite & HRMS Work Intelligence
+            </p>
+          </div>
+
+          <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
+            <div style={{ textAlign: "right" }}>
+              <div style={{ fontSize: 12, color: "var(--text-muted)", uppercase: true }}>Current Shift</div>
+              <div style={{ fontFamily: "var(--font-mono)", fontSize: 18, fontWeight: 700, color: "var(--cyan-light)" }}>
+                {shiftFormatted}
+              </div>
+            </div>
+            <button className={`btn-punch ${isPunchedIn ? "punch-out" : "punch-in"}`} onClick={togglePunch} style={{ padding: "10px 20px", fontSize: 14 }}>
+              {isPunchedIn ? "Punch Out Shift" : "Punch In Shift"}
+            </button>
+          </div>
         </div>
-        <button className="btn btn-primary" onClick={() => { setEditTask(null); setShowModal(true); }} id="dashboard-add-btn">
-          <Plus size={16} /> Add Task
-        </button>
       </div>
 
-      {/* Stats */}
+      {/* Metrics Grid */}
       <div className="stats-grid">
         <div className="stat-card purple">
-          <div className="stat-icon"><Zap size={40} /></div>
-          <div className="stat-number" style={{ color: "var(--purple-light)" }}>{todayTasks.length}</div>
-          <div className="stat-label">Total Today</div>
+          <div className="stat-value" style={{ color: "var(--purple-light)" }}>{totalMyTasks}</div>
+          <div className="stat-title">Assigned to Me</div>
         </div>
-        <div className="stat-card green">
-          <div className="stat-icon"><CheckCircle size={40} /></div>
-          <div className="stat-number" style={{ color: "var(--green)" }}>{completed}</div>
-          <div className="stat-label">Completed</div>
+        <div className="stat-card cyan">
+          <div className="stat-value" style={{ color: "var(--cyan-light)" }}>{inProgressCount}</div>
+          <div className="stat-title">In Progress</div>
         </div>
         <div className="stat-card yellow">
-          <div className="stat-icon"><Clock size={40} /></div>
-          <div className="stat-number" style={{ color: "var(--yellow)" }}>{pending}</div>
-          <div className="stat-label">Pending</div>
+          <div className="stat-value" style={{ color: "var(--yellow-light)" }}>{inReviewCount}</div>
+          <div className="stat-title">In Review</div>
+        </div>
+        <div className="stat-card green">
+          <div className="stat-value" style={{ color: "var(--green-light)" }}>{completedCount}</div>
+          <div className="stat-title">Completed</div>
         </div>
         <div className="stat-card red">
-          <div className="stat-icon"><AlertCircle size={40} /></div>
-          <div className="stat-number" style={{ color: "var(--red)" }}>{unsolved}</div>
-          <div className="stat-label">Unsolved</div>
-        </div>
-        <div className="stat-card blue">
-          <div className="stat-icon"><TrendingUp size={40} /></div>
-          <div className="stat-number" style={{ color: "var(--blue)" }}>{allTasks.length}</div>
-          <div className="stat-label">All Time Tasks</div>
+          <div className="stat-value" style={{ color: "var(--red-light)" }}>{totalSpentHours}h</div>
+          <div className="stat-title">Logged Hours ({totalEstHours}h Est)</div>
         </div>
       </div>
 
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 20, marginBottom: 24 }}>
-        {/* Completion Ring */}
-        <div className="card" style={{ display: "flex", alignItems: "center", gap: 20 }}>
-          <div className="completion-ring">
-            <svg width="100" height="100" viewBox="0 0 100 100">
-              <circle cx="50" cy="50" r="40" fill="none" stroke="var(--bg-secondary)" strokeWidth="10" />
-              <circle cx="50" cy="50" r="40" fill="none" stroke="url(#grad)" strokeWidth="10"
-                strokeDasharray={`${pct * 2.51} 251`} strokeLinecap="round" />
-              <defs>
-                <linearGradient id="grad" x1="0%" y1="0%" x2="100%" y2="0%">
-                  <stop offset="0%" stopColor="var(--purple)" />
-                  <stop offset="100%" stopColor="var(--green)" />
-                </linearGradient>
-              </defs>
-            </svg>
-            <div className="completion-ring-text">
-              <div className="completion-pct" style={{ background: "linear-gradient(135deg,var(--purple-light),var(--green))", WebkitBackgroundClip: "text", WebkitTextFillColor: "transparent" }}>{pct}%</div>
-              <div className="completion-lbl">Done</div>
+      {/* Quick Action & Main Overview */}
+      <div style={{ display: "grid", gridTemplateColumns: "2fr 1fr", gap: 24 }}>
+        {/* Active Issues Section */}
+        <div className="card">
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 16 }}>
+            <div style={{ fontSize: 16, fontWeight: 700, display: "flex", alignItems: "center", gap: 8 }}>
+              <Layers size={18} style={{ color: "var(--purple-light)" }} /> My Active Workload
             </div>
+            <button className="btn btn-secondary btn-sm" onClick={() => navigate("/kanban")}>
+              Go to Kanban Board →
+            </button>
           </div>
-          <div>
-            <div style={{ fontWeight: 700, fontSize: 16, marginBottom: 8 }}>Today's Progress</div>
-            <div style={{ fontSize: 13, color: "var(--text-muted)", marginBottom: 4 }}>✅ {completed} completed</div>
-            <div style={{ fontSize: 13, color: "var(--text-muted)", marginBottom: 4 }}>⏳ {pending} pending</div>
-            <div style={{ fontSize: 13, color: "var(--text-muted)" }}>❌ {unsolved} unsolved</div>
+
+          <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+            {myTasks.slice(0, 4).map((t) => (
+              <TaskCard key={t.id} task={t} onEdit={(t) => { setEditTask(t); setShowModal(true); }} onOpenTimer={(t) => setTimerTask(t)} />
+            ))}
+            {myTasks.length === 0 && (
+              <div style={{ textAlign: "center", padding: "32px 16px", color: "var(--text-muted)" }}>
+                🎉 No active issues assigned to you. Click <strong>+ New Issue</strong> to create or assign tasks!
+              </div>
+            )}
           </div>
         </div>
 
-        {/* 7-day chart */}
+        {/* Team Collaboration Summary */}
         <div className="card">
-          <div style={{ fontWeight: 700, fontSize: 15, marginBottom: 16, display: "flex", alignItems: "center", gap: 8 }}>
-            <TrendingUp size={16} style={{ color: "var(--purple)" }} /> Last 7 Days
+          <div style={{ fontSize: 16, fontWeight: 700, marginBottom: 16, display: "flex", alignItems: "center", gap: 8 }}>
+            <Users size={18} style={{ color: "var(--cyan-light)" }} /> Organization Team
           </div>
-          <div style={{ display: "flex", alignItems: "flex-end", gap: 8, height: 80 }}>
-            {weeklyData.map((d) => {
-              const h = d.total ? Math.max(10, (d.done / d.total) * 70) : 4;
+
+          <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+            {teamMembers.map((m) => {
+              const memberTaskCount = allTasks.filter((t) => t.assigneeId === m.uid).length;
               return (
-                <div key={d.date} style={{ flex: 1, display: "flex", flexDirection: "column", alignItems: "center", gap: 6 }}>
-                  <div style={{ width: "100%", height: h, background: d.total ? "linear-gradient(180deg, var(--purple), var(--indigo))" : "var(--bg-secondary)", borderRadius: 4, transition: "height 0.5s ease" }} title={`${d.done}/${d.total} done`} />
-                  <div style={{ fontSize: 10, color: "var(--text-muted)" }}>{d.label}</div>
+                <div
+                  key={m.uid}
+                  style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "10px 12px", background: "rgba(255,255,255,0.03)", borderRadius: "var(--radius-sm)", border: "1px solid var(--border)", cursor: "pointer" }}
+                  onClick={() => navigate("/team")}
+                >
+                  <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                    {m.photoURL ? (
+                      <img src={m.photoURL} alt="Team" className="user-avatar" style={{ width: 28, height: 28 }} />
+                    ) : (
+                      <div className="user-avatar" style={{ width: 28, height: 28, fontSize: 11 }}>
+                        {m.displayName ? m.displayName.slice(0, 2).toUpperCase() : "U"}
+                      </div>
+                    )}
+                    <div>
+                      <div style={{ fontSize: 13, fontWeight: 600 }}>{m.displayName}</div>
+                      <div style={{ fontSize: 11, color: "var(--text-muted)" }}>{m.email}</div>
+                    </div>
+                  </div>
+                  <span className="column-badge" style={{ background: "rgba(99,102,241,0.15)", color: "var(--purple-light)" }}>
+                    {memberTaskCount} tasks
+                  </span>
                 </div>
               );
             })}
@@ -136,35 +161,8 @@ export default function DashboardPage() {
         </div>
       </div>
 
-      {/* Today's tasks preview */}
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 14 }}>
-        <div className="section-title" style={{ flex: 1 }}>Today's Tasks</div>
-        <button className="btn btn-secondary btn-sm" onClick={() => navigate("/tasks")} style={{ marginLeft: 12 }}>View All</button>
-      </div>
-
-      {todayTasks.length === 0 ? (
-        <div className="tasks-empty">
-          <div className="tasks-empty-icon">🌅</div>
-          <div style={{ fontWeight: 600 }}>No tasks for today yet</div>
-          <div style={{ fontSize: 13, marginTop: 4 }}>Start your day by adding your first task!</div>
-          <button className="btn btn-primary" style={{ marginTop: 16 }} onClick={() => { setEditTask(null); setShowModal(true); }}>
-            <Plus size={16} /> Add First Task
-          </button>
-        </div>
-      ) : (
-        <div className="tasks-list">
-          {todayTasks.slice(0, 5).map((t) => (
-            <TaskCard key={t.id} task={t} onEdit={(t) => { setEditTask(t); setShowModal(true); }} />
-          ))}
-          {todayTasks.length > 5 && (
-            <button className="btn btn-secondary" style={{ width: "100%", justifyContent: "center" }} onClick={() => navigate("/tasks")}>
-              View {todayTasks.length - 5} more tasks →
-            </button>
-          )}
-        </div>
-      )}
-
-      {showModal && <AddTaskModal onClose={() => { setShowModal(false); setEditTask(null); }} editTask={editTask} defaultDate={today} />}
+      {showModal && <AddTaskModal onClose={() => { setShowModal(false); setEditTask(null); }} editTask={editTask} />}
+      {timerTask && <TaskTimerModal task={timerTask} onClose={() => setTimerTask(null)} />}
     </div>
   );
 }

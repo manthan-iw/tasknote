@@ -7,9 +7,10 @@ import toast from "react-hot-toast";
 export default function AuthPage() {
   const [tab, setTab] = useState("login");
   const [loading, setLoading] = useState(false);
+  const [googleLoading, setGoogleLoading] = useState(false);
   const [showPass, setShowPass] = useState(false);
   const [form, setForm] = useState({ name: "", email: "", password: "" });
-  const { login, signup } = useAuth();
+  const { login, signup, loginWithGoogle } = useAuth();
   const navigate = useNavigate();
 
   const handle = (e) => setForm((f) => ({ ...f, [e.target.name]: e.target.value }));
@@ -38,16 +39,56 @@ export default function AuthPage() {
     }
   };
 
+  const handleGoogleLogin = async () => {
+    setGoogleLoading(true);
+    try {
+      await loginWithGoogle();
+      toast.success("Signed in with Google! 🚀");
+      navigate("/dashboard");
+    } catch (err) {
+      if (err.code === "auth/popup-closed-by-user") {
+        toast.error("Sign-in cancelled");
+      } else {
+        toast.error("Failed to sign in with Google. Please try again.");
+      }
+    } finally {
+      setGoogleLoading(false);
+    }
+  };
+
   return (
     <div className="auth-page">
       <div className="auth-card">
         <div className="auth-header">
-          <div className="auth-logo"><Zap size={28} color="white" /></div>
-          <h1 className="auth-title">IntelliWork</h1>
-          <p className="auth-subtitle">Your smart daily task tracker</p>
+          <div className="auth-logo"><Zap size={32} color="white" /></div>
+          <h1 className="auth-title">TaskPulse</h1>
+          <p className="auth-subtitle">Enterprise Work Management & HRMS Suite</p>
         </div>
 
         <div className="card">
+          <button
+            type="button"
+            className="btn btn-google"
+            onClick={handleGoogleLogin}
+            disabled={googleLoading || loading}
+          >
+            {googleLoading ? (
+              <span className="animate-spin" style={{ width: 18, height: 18, border: "2px solid var(--text-muted)", borderTopColor: "var(--purple-light)", borderRadius: "50%", display: "inline-block" }} />
+            ) : (
+              <svg width="18" height="18" viewBox="0 0 24 24">
+                <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" />
+                <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" />
+                <path fill="#FBBC05" d="M5.84 14.1c-.22-.66-.35-1.36-.35-2.1s.13-1.44.35-2.1V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.62z" />
+                <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z" />
+              </svg>
+            )}
+            <span>Continue with Google</span>
+          </button>
+
+          <div className="auth-divider">
+            <span>or sign in with email</span>
+          </div>
+
           <div className="auth-tabs">
             <button className={`auth-tab ${tab === "login" ? "active" : ""}`} onClick={() => setTab("login")}>Sign In</button>
             <button className={`auth-tab ${tab === "signup" ? "active" : ""}`} onClick={() => setTab("signup")}>Sign Up</button>
@@ -83,7 +124,7 @@ export default function AuthPage() {
               </div>
             </div>
 
-            <button type="submit" className="btn btn-primary" style={{ width: "100%", justifyContent: "center", marginTop: 8 }} disabled={loading}>
+            <button type="submit" className="btn btn-primary" style={{ width: "100%", justifyContent: "center", marginTop: 8 }} disabled={loading || googleLoading}>
               {loading ? (
                 <span style={{ display: "flex", alignItems: "center", gap: 8 }}>
                   <span className="animate-spin" style={{ width: 16, height: 16, border: "2px solid rgba(255,255,255,0.3)", borderTopColor: "white", borderRadius: "50%", display: "inline-block" }} />
@@ -104,3 +145,4 @@ export default function AuthPage() {
     </div>
   );
 }
+

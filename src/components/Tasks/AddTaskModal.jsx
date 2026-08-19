@@ -1,148 +1,236 @@
 import React, { useState, useEffect } from "react";
-import { X, Plus, Upload } from "lucide-react";
-import { addTask, updateTask, importTasksFromArray } from "../../firebase/taskService";
+import { X, Plus, Folder, GitBranch } from "lucide-react";
+import { addTask, updateTask } from "../../firebase/taskService";
+import { subscribeToTeamMembers } from "../../firebase/userService";
+import { subscribeToProjects } from "../../firebase/projectService";
 import { useAuth } from "../../context/AuthContext";
 import toast from "react-hot-toast";
-import * as XLSX from "xlsx";
 
-const EMPTY = { title: "", description: "", priority: "medium", category: "General", dueDate: "", taskDate: "" };
+const EMPTY = {
+  title: "",
+  description: "",
+  type: "task",
+  priority: "medium",
+  category: "General",
+  status: "todo",
+  estimatedHours: 2,
+  assigneeId: "",
+  projectId: "proj_1",
+  gitBranch: "",
+  prNumber: "",
+  dueDate: "",
+  taskDate: "",
+};
+
 const CATEGORIES = ["General", "Development", "Design", "Meeting", "Research", "Review", "Testing", "Documentation", "Other"];
 
 export default function AddTaskModal({ onClose, editTask, defaultDate }) {
   const { user } = useAuth();
   const [form, setForm] = useState(EMPTY);
   const [loading, setLoading] = useState(false);
-  const [tab, setTab] = useState("manual"); // manual | import
+  const [teamMembers, setTeamMembers] = useState([]);
+  const [projects, setProjects] = useState([]);
+
+  useEffect(() => {
+    const unsubTeam = subscribeToTeamMembers(setTeamMembers);
+    const unsubProj = subscribeToProjects(setProjects);
+    return () => {
+      unsubTeam();
+      unsubProj();
+    };
+  }, []);
 
   useEffect(() => {
     if (editTask) {
-      setForm({ title: editTask.title, description: editTask.description || "", priority: editTask.priority || "medium", category: editTask.category || "General", dueDate: editTask.dueDate || "", taskDate: editTask.taskDate || defaultDate });
+      setForm({
+        title: editTask.title || "",
+        description: editTask.description || "",
+        type: editTask.type || "task",
+        priority: editTask.priority || "medium",
+        category: editTask.category || "General",
+        status: editTask.status || "todo",
+        estimatedHours: editTask.estimatedHours || 2,
+        assigneeId: editTask.assigneeId || user?.uid || "",
+        projectId: editTask.projectId || projects[0]?.id || "proj_1",
+        gitBranch: editTask.gitBranch || "",
+        prNumber: editTask.prNumber || "",
+        dueDate: editTask.dueDate || "",
+        taskDate: editTask.taskDate || defaultDate || new Date().toISOString().split("T")[0],
+      });
     } else {
-      setForm({ ...EMPTY, taskDate: defaultDate });
+      setForm({
+        ...EMPTY,
+        assigneeId: user?.uid || "",
+        projectId: projects[0]?.id || "proj_1",
+        taskDate: defaultDate || new Date().toISOString().split("T")[0],
+      });
     }
-  }, [editTask, defaultDate]);
+  }, [editTask, defaultDate, user, projects]);
 
   const handle = (e) => setForm((f) => ({ ...f, [e.target.name]: e.target.value }));
 
   const submit = async (e) => {
     e.preventDefault();
-    if (!form.title.trim()) { toast.error("Task title is required"); return; }
+    if (!form.title.trim()) { toast.error("Please enter issue title"); return; }
     setLoading(true);
+
+    const selectedMember = teamMembers.find((m) => m.uid === form.assigneeId) || {
+      uid: user.uid,
+      displayName: user.displayName || user.email?.split("@")[0] || "User",
+      email: user.email,
+      photoURL: user.photoURL,
+    };
+
+    const selectedProj = projects.find((p) => p.id === form.projectId) || projects[0] || { id: "proj_1", name: "TaskPulse Core Suite" };
+
     try {
       if (editTask) {
-        await updateTask(editTask.id, { title: form.title.trim(), description: form.description, priority: form.priority, category: form.category, dueDate: form.dueDate || null, taskDate: form.taskDate });
-        toast.success("Task updated ✏️");
+        await updateTask(editTask.id, {
+          title: form.title.trim(),
+          description: form.description,
+          type: form.type,
+          priority: form.priority,
+          category: form.category,
+          status: form.status,
+          estimatedHours: parseFloat(form.estimatedHours) || 0,
+          assigneeId: selectedMember.uid,
+          assigneeName: selectedMember.displayName,
+          assigneeEmail: selectedMember.email || "",
+          assigneePhoto: selectedMember.photoURL || null,
+          projectId: selectedProj.id,
+          projectName: selectedProj.name,
+          gitBranch: form.gitBranch,
+          prNumber: form.prNumber ? parseInt(form.prNumber, 10) : null,
+          dueDate: form.dueDate || null,
+          taskDate: form.taskDate,
+        });
+        toast.success("Issue updated ✏️");
       } else {
-        await addTask(user.uid, { ...form, title: form.title.trim() });
-        toast.success("Task added 🎯");
+        await addTask(user.uid, {
+          ...form,
+          title: form.title.trim(),
+          assigneeId: selectedMember.uid,
+          assigneeName: selectedMember.displayName,
+          assigneeEmail: selectedMember.email || "",
+          assigneePhoto: selectedMember.photoURL || null,
+          projectId: selectedProj.id,
+          projectName: selectedProj.name,
+          prNumber: form.prNumber ? parseInt(form.prNumber, 10) : null,
+        });
+        toast.success("Issue created & assigned 🎯");
       }
       onClose();
-    } catch { toast.error("Failed to save task"); }
-    finally { setLoading(false); }
-  };
-
-  const handleFileImport = (e) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = async (evt) => {
-      try {
-        const wb = XLSX.read(evt.target.result, { type: "binary" });
-        const ws = wb.Sheets[wb.SheetNames[0]];
-        const data = XLSX.utils.sheet_to_json(ws);
-        if (!data.length) { toast.error("No data found in file"); return; }
-        setLoading(true);
-        await importTasksFromArray(user.uid, data, form.taskDate || defaultDate);
-        toast.success(`${data.length} tasks imported! 📊`);
-        onClose();
-      } catch { toast.error("Failed to import file"); }
-      finally { setLoading(false); }
-    };
-    reader.readAsBinaryString(file);
+    } catch (err) {
+      toast.error("Failed to save issue");
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
     <div className="modal-overlay" onClick={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="modal">
-        <div className="modal-title">
-          <span style={{ fontSize: 22 }}>{editTask ? "✏️" : "🎯"}</span>
-          {editTask ? "Edit Task" : "Add New Task"}
-          <button onClick={onClose} style={{ marginLeft: "auto", background: "none", border: "none", color: "var(--text-muted)", cursor: "pointer" }}>
+      <div className="modal-content">
+        <div className="modal-header">
+          <div className="modal-title">{editTask ? "✏️ Edit Issue" : "🎯 Create New Issue"}</div>
+          <button onClick={onClose} style={{ background: "none", border: "none", color: "var(--text-muted)", cursor: "pointer" }}>
             <X size={20} />
           </button>
         </div>
 
-        {!editTask && (
-          <div className="auth-tabs" style={{ marginBottom: 20 }}>
-            <button className={`auth-tab ${tab === "manual" ? "active" : ""}`} onClick={() => setTab("manual")}>Manual Entry</button>
-            <button className={`auth-tab ${tab === "import" ? "active" : ""}`} onClick={() => setTab("import")}>Import Excel/CSV</button>
+        <form onSubmit={submit}>
+          <div className="form-row">
+            <div className="form-group">
+              <label className="form-label">Project</label>
+              <select name="projectId" value={form.projectId} onChange={handle} className="form-select">
+                {projects.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    📁 {p.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="form-group">
+              <label className="form-label">Assignee (Team Member)</label>
+              <select name="assigneeId" value={form.assigneeId} onChange={handle} className="form-select">
+                <option value={user?.uid}>Myself ({user?.displayName || "Me"})</option>
+                {teamMembers.filter((m) => m.uid !== user?.uid).map((m) => (
+                  <option key={m.uid} value={m.uid}>
+                    👤 {m.displayName}
+                  </option>
+                ))}
+              </select>
+            </div>
           </div>
-        )}
 
-        {tab === "import" && !editTask ? (
-          <div>
+          <div className="form-group">
+            <label className="form-label">Issue Title *</label>
+            <input name="title" value={form.title} onChange={handle} required placeholder="e.g. Add Drag and Drop to Kanban Board" className="form-input" />
+          </div>
+
+          <div className="form-group">
+            <label className="form-label">Description</label>
+            <textarea name="description" value={form.description} onChange={handle} placeholder="Add detailed context or acceptance criteria..." className="form-textarea" rows={3} />
+          </div>
+
+          <div className="form-row">
             <div className="form-group">
-              <label className="form-label">Task Date</label>
-              <input name="taskDate" type="date" value={form.taskDate} onChange={handle} className="form-input" />
+              <label className="form-label">Issue Type</label>
+              <select name="type" value={form.type} onChange={handle} className="form-select">
+                <option value="task">📝 Task</option>
+                <option value="feature">✨ Feature</option>
+                <option value="bug">🐛 Bug</option>
+                <option value="improvement">⚡ Improvement</option>
+              </select>
             </div>
-            <label className="upload-area" style={{ display: "block" }}>
-              <input type="file" accept=".xlsx,.xls,.csv" onChange={handleFileImport} style={{ display: "none" }} />
-              <div className="upload-icon">📂</div>
-              <div style={{ fontWeight: 600, marginBottom: 4 }}>Click to upload Excel / CSV</div>
-              <div style={{ fontSize: 12, color: "var(--text-muted)" }}>Required columns: Title, Description (optional), Priority, Category</div>
-            </label>
-            <div style={{ marginTop: 16, padding: 12, background: "rgba(139,92,246,0.05)", border: "1px solid var(--border)", borderRadius: "var(--radius)", fontSize: 13, color: "var(--text-muted)" }}>
-              💡 <strong>Excel Format:</strong> Columns — <code>Title</code>, <code>Description</code>, <code>Priority</code> (high/medium/low), <code>Category</code>
+
+            <div className="form-group">
+              <label className="form-label">Priority</label>
+              <select name="priority" value={form.priority} onChange={handle} className="form-select">
+                <option value="urgent">🔴 Urgent</option>
+                <option value="high">🟡 High</option>
+                <option value="medium">🔵 Medium</option>
+                <option value="low">🟢 Low</option>
+              </select>
             </div>
           </div>
-        ) : (
-          <form onSubmit={submit}>
+
+          <div className="form-row">
             <div className="form-group">
-              <label className="form-label">Task Title *</label>
-              <input name="title" value={form.title} onChange={handle} placeholder="What needs to be done?" className="form-input" required />
+              <label className="form-label">Git Branch (Optional)</label>
+              <input name="gitBranch" value={form.gitBranch} onChange={handle} placeholder="feature/kanban-dnd" className="form-input" />
             </div>
 
             <div className="form-group">
-              <label className="form-label">Description</label>
-              <textarea name="description" value={form.description} onChange={handle} placeholder="Add more details..." className="form-textarea" rows={3} />
+              <label className="form-label">Linked PR # (Optional)</label>
+              <input name="prNumber" type="number" value={form.prNumber} onChange={handle} placeholder="102" className="form-input" />
+            </div>
+          </div>
+
+          <div className="form-row">
+            <div className="form-group">
+              <label className="form-label">Est. Hours</label>
+              <input name="estimatedHours" type="number" step="0.5" value={form.estimatedHours} onChange={handle} className="form-input" min="0" />
             </div>
 
-            <div className="form-row">
-              <div className="form-group">
-                <label className="form-label">Priority</label>
-                <select name="priority" value={form.priority} onChange={handle} className="form-select">
-                  <option value="high">🔴 High</option>
-                  <option value="medium">🟡 Medium</option>
-                  <option value="low">🟢 Low</option>
-                </select>
-              </div>
-              <div className="form-group">
-                <label className="form-label">Category</label>
-                <select name="category" value={form.category} onChange={handle} className="form-select">
-                  {CATEGORIES.map((c) => <option key={c}>{c}</option>)}
-                </select>
-              </div>
+            <div className="form-group">
+              <label className="form-label">Workflow Status</label>
+              <select name="status" value={form.status} onChange={handle} className="form-select">
+                <option value="todo">To Do</option>
+                <option value="in_progress">In Progress</option>
+                <option value="in_review">In Review</option>
+                <option value="completed">Completed</option>
+              </select>
             </div>
+          </div>
 
-            <div className="form-row">
-              <div className="form-group">
-                <label className="form-label">Task Date</label>
-                <input name="taskDate" type="date" value={form.taskDate} onChange={handle} className="form-input" />
-              </div>
-              <div className="form-group">
-                <label className="form-label">Due Date</label>
-                <input name="dueDate" type="date" value={form.dueDate} onChange={handle} className="form-input" />
-              </div>
-            </div>
-
-            <div className="modal-footer">
-              <button type="button" className="btn btn-secondary" onClick={onClose}>Cancel</button>
-              <button type="submit" className="btn btn-primary" disabled={loading}>
-                {loading ? "Saving..." : editTask ? "Update Task" : <><Plus size={16} /> Add Task</>}
-              </button>
-            </div>
-          </form>
-        )}
+          <div style={{ display: "flex", justifyContent: "flex-end", gap: 12, marginTop: 20 }}>
+            <button type="button" className="btn btn-secondary" onClick={onClose}>Cancel</button>
+            <button type="submit" className="btn btn-primary" disabled={loading}>
+              {loading ? "Saving..." : editTask ? "Update Issue" : <><Plus size={16} /> Create Issue</>}
+            </button>
+          </div>
+        </form>
       </div>
     </div>
   );

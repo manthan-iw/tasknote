@@ -1,132 +1,194 @@
 import React, { useState, useEffect } from "react";
-import { Plus, ChevronLeft, ChevronRight, Calendar } from "lucide-react";
+import { Plus, Search, CheckSquare, Trash2, Edit2, Clock } from "lucide-react";
+import { subscribeToAllTasks, deleteTask, updateTaskStatus } from "../firebase/taskService";
+import { subscribeToTeamMembers } from "../firebase/userService";
 import { useAuth } from "../context/AuthContext";
-import { subscribeToTasksByDate } from "../firebase/taskService";
-import TaskCard from "../components/Tasks/TaskCard";
 import AddTaskModal from "../components/Tasks/AddTaskModal";
-
-function fmt(date) {
-  return date.toISOString().split("T")[0];
-}
-
-function displayDate(dateStr) {
-  const d = new Date(dateStr + "T00:00:00");
-  const today = fmt(new Date());
-  const yesterday = fmt(new Date(Date.now() - 86400000));
-  if (dateStr === today) return "Today";
-  if (dateStr === yesterday) return "Yesterday";
-  return d.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" });
-}
+import TaskTimerModal from "../components/Tasks/TaskTimerModal";
+import toast from "react-hot-toast";
 
 export default function TasksPage() {
   const { user } = useAuth();
-  const today = fmt(new Date());
-  const [date, setDate] = useState(today);
   const [tasks, setTasks] = useState([]);
-  const [filter, setFilter] = useState("all");
+  const [teamMembers, setTeamMembers] = useState([]);
+
+  // Filters
+  const [assigneeFilter, setAssigneeFilter] = useState("all");
+  const [statusFilter, setStatusFilter] = useState("all");
+  const [typeFilter, setTypeFilter] = useState("all");
   const [search, setSearch] = useState("");
+
   const [showModal, setShowModal] = useState(false);
   const [editTask, setEditTask] = useState(null);
+  const [timerTask, setTimerTask] = useState(null);
 
   useEffect(() => {
-    if (!user) return;
-    const unsub = subscribeToTasksByDate(user.uid, date, setTasks);
-    return () => unsub();
-  }, [user, date]);
+    const unsubTasks = subscribeToAllTasks(setTasks);
+    const unsubTeam = subscribeToTeamMembers(setTeamMembers);
+    return () => {
+      unsubTasks();
+      unsubTeam();
+    };
+  }, []);
 
-  const shiftDate = (days) => {
-    const d = new Date(date + "T00:00:00");
-    d.setDate(d.getDate() + days);
-    setDate(fmt(d));
+  const handleDelete = async (id, e) => {
+    e.stopPropagation();
+    if (!window.confirm("Are you sure you want to delete this issue?")) return;
+    try {
+      await deleteTask(id);
+      toast.success("Issue deleted");
+    } catch {
+      toast.error("Failed to delete issue");
+    }
   };
 
-  const filtered = tasks.filter((t) => {
-    const matchFilter = filter === "all" || t.status === filter;
-    const matchSearch = !search || t.title.toLowerCase().includes(search.toLowerCase()) || t.description?.toLowerCase().includes(search.toLowerCase());
-    return matchFilter && matchSearch;
+  const filteredTasks = tasks.filter((t) => {
+    if (assigneeFilter === "me" && t.assigneeId !== user?.uid) return false;
+    if (assigneeFilter !== "all" && assigneeFilter !== "me" && t.assigneeId !== assigneeFilter) return false;
+    if (statusFilter !== "all" && (t.status || "todo") !== statusFilter) return false;
+    if (typeFilter !== "all" && t.type !== typeFilter) return false;
+
+    if (search.trim()) {
+      const q = search.toLowerCase();
+      const matchTitle = t.title?.toLowerCase().includes(q);
+      const matchDesc = t.description?.toLowerCase().includes(q);
+      const matchAssignee = t.assigneeName?.toLowerCase().includes(q);
+      if (!matchTitle && !matchDesc && !matchAssignee) return false;
+    }
+    return true;
   });
 
-  const counts = {
-    all: tasks.length,
-    pending: tasks.filter((t) => t.status === "pending").length,
-    completed: tasks.filter((t) => t.status === "completed").length,
-    unsolved: tasks.filter((t) => t.status === "unsolved").length,
-  };
-
-  const openAdd = () => { setEditTask(null); setShowModal(true); };
-  const openEdit = (t) => { setEditTask(t); setShowModal(true); };
-  const closeModal = () => { setShowModal(false); setEditTask(null); };
-
   return (
-    <div className="page-content">
+    <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
       {/* Header */}
-      <div className="page-header">
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 16 }}>
         <div>
-          <h1 className="page-title">Task Manager</h1>
-          <p className="page-subtitle">Manage and track your daily tasks</p>
+          <h1 style={{ fontSize: 24, fontWeight: 800, display: "flex", alignItems: "center", gap: 10 }}>
+            <CheckSquare style={{ color: "var(--cyan-light)" }} /> All Work & Issues
+          </h1>
+          <p style={{ color: "var(--text-muted)", fontSize: 13, marginTop: 2 }}>
+            Complete tabular view of organization tasks, assignments, and time logs
+          </p>
         </div>
-        <button className="btn btn-primary" onClick={openAdd} id="add-task-btn">
-          <Plus size={16} /> Add Task
+
+        <button className="btn btn-primary" onClick={() => { setEditTask(null); setShowModal(true); }}>
+          <Plus size={16} /> Create Issue
         </button>
       </div>
 
-      {/* Date Navigation */}
-      <div className="card" style={{ marginBottom: 20, padding: "14px 18px" }}>
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 12 }}>
-          <div className="date-nav">
-            <button className="date-nav-btn" onClick={() => shiftDate(-1)}><ChevronLeft size={16} /></button>
-            <div className="date-display">
-              📅 {displayDate(date)}
-            </div>
-            <button className="date-nav-btn" onClick={() => shiftDate(1)} disabled={date >= today}><ChevronRight size={16} /></button>
-          </div>
-          <input type="date" value={date} max={today} onChange={(e) => setDate(e.target.value)} className="form-input" style={{ width: "auto" }} />
-          <button className="btn btn-secondary btn-sm" onClick={() => setDate(today)} disabled={date === today}>
-            <Calendar size={14} /> Go to Today
-          </button>
+      {/* Filter Bar */}
+      <div className="card" style={{ padding: 14, display: "flex", alignItems: "center", gap: 14, flexWrap: "wrap" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 8, flex: 1, minWidth: 200 }}>
+          <Search size={16} style={{ color: "var(--text-muted)" }} />
+          <input
+            type="text"
+            placeholder="Search issues, assignees, description..."
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            className="form-input"
+            style={{ border: "none", background: "transparent", padding: 0 }}
+          />
+        </div>
+
+        <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+          <select value={assigneeFilter} onChange={(e) => setAssigneeFilter(e.target.value)} className="form-select" style={{ width: "auto" }}>
+            <option value="all">👥 All Assignees</option>
+            <option value="me">👤 Assigned to Me</option>
+            {teamMembers.filter((m) => m.uid !== user?.uid).map((m) => (
+              <option key={m.uid} value={m.uid}>👤 {m.displayName}</option>
+            ))}
+          </select>
+
+          <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className="form-select" style={{ width: "auto" }}>
+            <option value="all">📌 All Statuses</option>
+            <option value="todo">To Do</option>
+            <option value="in_progress">In Progress</option>
+            <option value="in_review">In Review</option>
+            <option value="completed">Completed</option>
+          </select>
+
+          <select value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)} className="form-select" style={{ width: "auto" }}>
+            <option value="all">⚡ All Types</option>
+            <option value="task">📝 Task</option>
+            <option value="feature">✨ Feature</option>
+            <option value="bug">🐛 Bug</option>
+            <option value="improvement">⚡ Improvement</option>
+          </select>
         </div>
       </div>
 
-      {/* Filters */}
-      <div className="filters-bar">
-        {[["all", "All"], ["pending", "Pending"], ["completed", "Completed"], ["unsolved", "Unsolved"]].map(([val, label]) => (
-          <button key={val} className={`filter-chip ${filter === val ? "active" : ""}`} onClick={() => setFilter(val)}>
-            {label} <span style={{ opacity: 0.7 }}>({counts[val]})</span>
-          </button>
-        ))}
-        <div className="search-input-wrap" style={{ marginLeft: "auto" }}>
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" style={{ position: "absolute", left: 12, top: "50%", transform: "translateY(-50%)", color: "var(--text-muted)" }}>
-            <circle cx="11" cy="11" r="8" /><path d="m21 21-4.35-4.35" />
-          </svg>
-          <input className="search-input" placeholder="Search tasks..." value={search} onChange={(e) => setSearch(e.target.value)} />
-        </div>
+      {/* Table Container */}
+      <div className="card" style={{ padding: 0, overflow: "hidden" }}>
+        <table style={{ width: "100%", borderCollapse: "collapse", textAlign: "left", fontSize: 13 }}>
+          <thead>
+            <tr style={{ background: "rgba(255,255,255,0.03)", borderBottom: "1px solid var(--border)", color: "var(--text-muted)", textTransform: "uppercase", fontSize: 11, letterSpacing: 0.5 }}>
+              <th style={{ padding: "12px 16px" }}>Type & Title</th>
+              <th style={{ padding: "12px 16px" }}>Assignee</th>
+              <th style={{ padding: "12px 16px" }}>Status</th>
+              <th style={{ padding: "12px 16px" }}>Priority</th>
+              <th style={{ padding: "12px 16px" }}>Logged / Est</th>
+              <th style={{ padding: "12px 16px", textAlign: "right" }}>Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {filteredTasks.map((t) => (
+              <tr key={t.id} style={{ borderBottom: "1px solid var(--border)", transition: "var(--transition)" }} className="card-hover">
+                <td style={{ padding: "14px 16px" }}>
+                  <div style={{ fontWeight: 600, fontSize: 14, color: "var(--text-primary)" }}>{t.title}</div>
+                  <div style={{ fontSize: 12, color: "var(--text-muted)", marginTop: 2 }}>{t.category || "General"} • Date: {t.taskDate}</div>
+                </td>
+                <td style={{ padding: "14px 16px" }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                    <div className="user-avatar" style={{ width: 24, height: 24, fontSize: 11 }}>
+                      {t.assigneeName ? t.assigneeName.slice(0, 2).toUpperCase() : "U"}
+                    </div>
+                    <span>{t.assigneeName || "Unassigned"}</span>
+                  </div>
+                </td>
+                <td style={{ padding: "14px 16px" }}>
+                  <span className="column-badge" style={{ background: "rgba(255,255,255,0.06)", textTransform: "capitalize" }}>
+                    {(t.status || "todo").replace("_", " ")}
+                  </span>
+                </td>
+                <td style={{ padding: "14px 16px" }}>
+                  <span className={`task-priority-badge priority-${(t.priority || "medium").toLowerCase()}`}>
+                    {t.priority || "Medium"}
+                  </span>
+                </td>
+                <td style={{ padding: "14px 16px" }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: 6, fontFamily: "var(--font-mono)", fontSize: 12 }}>
+                    <Clock size={14} style={{ color: "var(--cyan)" }} />
+                    {t.spentHours || 0}h / {t.estimatedHours || 0}h
+                  </div>
+                </td>
+                <td style={{ padding: "14px 16px", textAlign: "right" }}>
+                  <div style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 8 }}>
+                    <button className="btn btn-secondary btn-sm" onClick={() => setTimerTask(t)} title="Log Time">
+                      ⏱️ Log
+                    </button>
+                    <button className="btn btn-secondary btn-sm" onClick={() => { setEditTask(t); setShowModal(true); }}>
+                      <Edit2 size={14} />
+                    </button>
+                    <button className="btn btn-secondary btn-sm" style={{ color: "var(--red-light)" }} onClick={(e) => handleDelete(t.id, e)}>
+                      <Trash2 size={14} />
+                    </button>
+                  </div>
+                </td>
+              </tr>
+            ))}
+            {filteredTasks.length === 0 && (
+              <tr>
+                <td colSpan={6} style={{ textAlign: "center", padding: 36, color: "var(--text-muted)" }}>
+                  No issues found matching selected criteria.
+                </td>
+              </tr>
+            )}
+          </tbody>
+        </table>
       </div>
 
-      {/* Task List */}
-      {filtered.length === 0 ? (
-        <div className="tasks-empty">
-          <div className="tasks-empty-icon">📋</div>
-          <div style={{ fontWeight: 600, marginBottom: 6 }}>
-            {tasks.length === 0 ? "No tasks for this day" : "No tasks match your filter"}
-          </div>
-          <div style={{ fontSize: 13 }}>
-            {tasks.length === 0 ? "Click \"Add Task\" to get started" : "Try changing the filter or search query"}
-          </div>
-          {tasks.length === 0 && (
-            <button className="btn btn-primary" style={{ marginTop: 16 }} onClick={openAdd}>
-              <Plus size={16} /> Add First Task
-            </button>
-          )}
-        </div>
-      ) : (
-        <div className="tasks-list">
-          {filtered.map((t) => (
-            <TaskCard key={t.id} task={t} onEdit={openEdit} />
-          ))}
-        </div>
-      )}
-
-      {showModal && <AddTaskModal onClose={closeModal} editTask={editTask} defaultDate={date} />}
+      {showModal && <AddTaskModal onClose={() => { setShowModal(false); setEditTask(null); }} editTask={editTask} />}
+      {timerTask && <TaskTimerModal task={timerTask} onClose={() => setTimerTask(null)} />}
     </div>
   );
 }

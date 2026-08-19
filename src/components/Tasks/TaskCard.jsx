@@ -1,125 +1,128 @@
-import React, { useState } from "react";
-import { CheckCircle, Trash2, Edit2, RotateCcw } from "lucide-react";
-import { updateTaskStatus, deleteTask } from "../../firebase/taskService";
+import React from "react";
+import { Clock, AlertOctagon, Sparkles, FileText, Zap, GitPullRequest, Folder } from "lucide-react";
+import { updateTaskStatus } from "../../firebase/taskService";
 import toast from "react-hot-toast";
 
-const PRIORITY_BADGE = {
-  high: "badge badge-red",
-  medium: "badge badge-yellow",
-  low: "badge badge-green",
-};
-
-const STATUS_BADGE = {
-  pending: "badge badge-blue",
-  completed: "badge badge-green",
-  unsolved: "badge badge-red",
-};
-
-export default function TaskCard({ task, onEdit }) {
-  const [loading, setLoading] = useState(false);
-
-  const act = async (fn, msg) => {
-    setLoading(true);
-    try { await fn(); toast.success(msg); }
-    catch { toast.error("Action failed"); }
-    finally { setLoading(false); }
+export default function TaskCard({ task, onEdit, onOpenTimer, isDragging }) {
+  const getTypeBadge = (type) => {
+    switch (type) {
+      case "bug":
+        return <span className="task-type-badge bug"><AlertOctagon size={11} /> Bug</span>;
+      case "feature":
+        return <span className="task-type-badge feature"><Sparkles size={11} /> Feature</span>;
+      case "improvement":
+        return <span className="task-type-badge improvement"><Zap size={11} /> Improvement</span>;
+      default:
+        return <span className="task-type-badge task"><FileText size={11} /> Task</span>;
+    }
   };
 
-  const markDone = () => act(() => updateTaskStatus(task.id, "completed"), "Task completed! ✅");
-  const markUnsolved = () => act(() => updateTaskStatus(task.id, "unsolved"), "Marked as unsolved");
-  const markPending = () => act(() => updateTaskStatus(task.id, "pending"), "Moved back to pending");
-  const remove = () => {
-    if (window.confirm("Delete this task?"))
-      act(() => deleteTask(task.id), "Task deleted");
+  const getPriorityBadge = (priority) => {
+    const p = (priority || "medium").toLowerCase();
+    switch (p) {
+      case "urgent": return <span className="task-priority-badge priority-urgent">🔴 Urgent</span>;
+      case "high": return <span className="task-priority-badge priority-high">🟡 High</span>;
+      case "medium": return <span className="task-priority-badge priority-medium">🔵 Medium</span>;
+      default: return <span className="task-priority-badge priority-low">🟢 Low</span>;
+    }
   };
 
-  const isCompleted = task.status === "completed";
-  const isUnsolved = task.status === "unsolved";
+  const handleStatusChange = async (e) => {
+    e.stopPropagation();
+    const newStatus = e.target.value;
+    try {
+      await updateTaskStatus(task.id, newStatus);
+      toast.success("Status updated");
+    } catch {
+      toast.error("Failed to update status");
+    }
+  };
+
+  const handleDragStart = (e) => {
+    e.dataTransfer.setData("text/plain", task.id);
+    e.dataTransfer.effectAllowed = "move";
+  };
+
+  const getInitials = (name) => {
+    if (!name) return "U";
+    return name
+      .split(" ")
+      .map((n) => n[0])
+      .join("")
+      .toUpperCase()
+      .slice(0, 2);
+  };
 
   return (
-    <div className={`task-card priority-${task.priority} ${isCompleted ? "completed" : ""}`} style={isUnsolved ? { borderColor: "rgba(239,68,68,0.3)" } : {}}>
-      {/* Clickable circle checkbox */}
-      <button
-        className={`task-checkbox ${isCompleted ? "checked" : ""}`}
-        onClick={isCompleted ? markPending : markDone}
-        disabled={loading}
-        title={isCompleted ? "Mark as pending" : "Mark as complete"}
-        style={{ background: "none", flexShrink: 0 }}
-      >
-        {isCompleted && <CheckCircle size={14} color="white" />}
-      </button>
-
-      {/* Body */}
-      <div className="task-body">
-        <div className="task-title">{task.title}</div>
-        {task.description && <div className="task-desc">{task.description}</div>}
-        <div className="task-meta">
-          <span className={PRIORITY_BADGE[task.priority] || "badge badge-gray"}>{task.priority}</span>
-          <span className={STATUS_BADGE[task.status] || "badge badge-gray"}>{task.status}</span>
-          {task.category && <span className="badge badge-purple">{task.category}</span>}
-          {task.dueDate && (
-            <span className="badge badge-gray" style={{ gap: 4 }}>📅 {task.dueDate}</span>
-          )}
-          {isCompleted && task.completedAt && (
-            <span style={{ fontSize: 11, color: "var(--text-muted)" }}>
-              Done at {new Date(task.completedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
-            </span>
-          )}
-        </div>
+    <div
+      className={`task-card ${isDragging ? "dragging" : ""}`}
+      draggable={true}
+      onDragStart={handleDragStart}
+      onClick={() => onEdit && onEdit(task)}
+    >
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 6 }}>
+        {getTypeBadge(task.type)}
+        {getPriorityBadge(task.priority)}
       </div>
 
-      {/* Actions */}
-      <div className="task-actions">
-        {/* ✅ Prominent Complete button for pending / unsolved tasks */}
-        {!isCompleted && (
-          <button
-            className="btn-complete tooltip"
-            data-tip="Mark as Complete"
-            onClick={markDone}
-            disabled={loading}
-          >
-            <CheckCircle size={14} />
-            Complete
-          </button>
-        )}
+      <div className="task-title">{task.title}</div>
+      {task.description && <div className="task-desc">{task.description}</div>}
 
-        {/* Reopen button for completed tasks */}
-        {isCompleted && (
-          <button
-            className="btn-reopen tooltip"
-            data-tip="Reopen Task"
-            onClick={markPending}
-            disabled={loading}
-          >
-            <RotateCcw size={14} />
-            Reopen
-          </button>
+      {/* Project & PR badges */}
+      <div style={{ display: "flex", alignItems: "center", gap: 8, margin: "6px 0", flexWrap: "wrap" }}>
+        {task.projectName && (
+          <span style={{ fontSize: 10, fontWeight: 700, color: "var(--cyan-light)", background: "rgba(6,182,212,0.12)", padding: "2px 6px", borderRadius: 4, display: "inline-flex", alignItems: "center", gap: 3 }}>
+            <Folder size={10} /> {task.projectName}
+          </span>
         )}
-
-        {/* Mark Unsolved — only for pending tasks */}
-        {!isCompleted && !isUnsolved && (
-          <button
-            className="btn-icon tooltip"
-            data-tip="Mark Unsolved"
-            onClick={markUnsolved}
-            disabled={loading}
-          >
-            <RotateCcw size={14} />
-          </button>
+        {task.prNumber && (
+          <span style={{ fontSize: 10, fontWeight: 700, color: "var(--purple-light)", background: "rgba(99,102,241,0.12)", padding: "2px 6px", borderRadius: 4, display: "inline-flex", alignItems: "center", gap: 3 }}>
+            <GitPullRequest size={10} /> PR #{task.prNumber}
+          </span>
         )}
+      </div>
 
-        <button className="btn-icon tooltip" data-tip="Edit" onClick={() => onEdit(task)} disabled={loading}>
-          <Edit2 size={14} />
-        </button>
-        <button
-          className="btn-icon tooltip"
-          data-tip="Delete"
-          onClick={remove}
-          disabled={loading}
-          style={{ color: "var(--red)" }}
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", margin: "10px 0 6px" }}>
+        <div className="assignee-chip">
+          {task.assigneePhoto ? (
+            <img src={task.assigneePhoto} alt="Assignee" className="user-avatar" style={{ width: 22, height: 22, fontSize: 10 }} />
+          ) : (
+            <div className="user-avatar" style={{ width: 22, height: 22, fontSize: 10 }}>{getInitials(task.assigneeName)}</div>
+          )}
+          <span style={{ fontSize: 12, fontWeight: 500 }}>{task.assigneeName || "Unassigned"}</span>
+        </div>
+
+        <select
+          value={task.status || "todo"}
+          onChange={handleStatusChange}
+          onClick={(e) => e.stopPropagation()}
+          className="form-select"
+          style={{ width: "auto", padding: "3px 8px", fontSize: 11, fontWeight: 600, background: "rgba(255,255,255,0.06)" }}
         >
-          <Trash2 size={14} />
-        </button>
+          <option value="todo">To Do</option>
+          <option value="in_progress">In Progress</option>
+          <option value="in_review">In Review</option>
+          <option value="completed">Completed</option>
+        </select>
+      </div>
+
+      <div className="task-meta">
+        <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+          <span style={{ display: "flex", alignItems: "center", gap: 4 }} title="Spent / Estimated Hours">
+            <Clock size={12} style={{ color: "var(--cyan)" }} />
+            {task.spentHours || 0}h / {task.estimatedHours || 0}h
+          </span>
+        </div>
+
+        {onOpenTimer && (
+          <button
+            className="btn btn-secondary btn-sm"
+            style={{ padding: "2px 8px", fontSize: 11 }}
+            onClick={(e) => { e.stopPropagation(); onOpenTimer(task); }}
+          >
+            ⏱️ Log
+          </button>
+        )}
       </div>
     </div>
   );

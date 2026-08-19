@@ -2,11 +2,12 @@ import React, { createContext, useContext, useEffect, useState } from "react";
 import {
   createUserWithEmailAndPassword,
   signInWithEmailAndPassword,
+  signInWithPopup,
   signOut,
   onAuthStateChanged,
   updateProfile,
 } from "firebase/auth";
-import { auth } from "../firebase/config";
+import { auth, googleProvider } from "../firebase/config";
 import { saveUserProfile } from "../firebase/userService";
 
 const AuthContext = createContext(null);
@@ -44,9 +45,15 @@ export const AuthProvider = ({ children }) => {
   const login = (email, password) =>
     signInWithEmailAndPassword(auth, email, password);
 
+  const loginWithGoogle = async () => {
+    const result = await signInWithPopup(auth, googleProvider);
+    await saveUserProfile(result.user);
+    return result;
+  };
+
   const logout = () => signOut(auth);
 
-  const value = { user, loading, signup, login, logout };
+  const value = { user, loading, signup, login, loginWithGoogle, logout };
 
   return (
     <AuthContext.Provider value={value}>
@@ -54,3 +61,4 @@ export const AuthProvider = ({ children }) => {
     </AuthContext.Provider>
   );
 };
+
