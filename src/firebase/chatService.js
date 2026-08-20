@@ -1,6 +1,6 @@
 import {
   collection,
-  addDoc,
+  setDoc,
   deleteDoc,
   doc,
   query,
@@ -57,12 +57,15 @@ let localMessages = getLocalMessagesStore();
 export const sendMessage = async (channel, sender, text) => {
   if (!text || !text.trim()) return;
 
+  const docRef = doc(collection(db, MESSAGES_COLLECTION));
+  const messageId = docRef.id;
+
   const msgObj = {
-    id: `msg_${Date.now()}_${Math.random().toString(36).substr(2, 4)}`,
+    id: messageId,
     channel,
-    senderId: sender.uid,
-    senderName: sender.displayName || sender.email?.split("@")[0] || "Team Member",
-    senderPhoto: sender.photoURL || null,
+    senderId: sender?.uid || "anonymous",
+    senderName: sender?.displayName || sender?.email?.split("@")[0] || "Team Member",
+    senderPhoto: sender?.photoURL || null,
     text: text.trim(),
     createdAt: new Date().toISOString(),
   };
@@ -72,11 +75,11 @@ export const sendMessage = async (channel, sender, text) => {
   saveLocalMessagesStore(localMessages);
 
   try {
-    await addDoc(collection(db, MESSAGES_COLLECTION), {
+    await setDoc(docRef, {
       channel,
-      senderId: sender.uid,
-      senderName: sender.displayName || sender.email?.split("@")[0] || "Team Member",
-      senderPhoto: sender.photoURL || null,
+      senderId: sender?.uid || "anonymous",
+      senderName: sender?.displayName || sender?.email?.split("@")[0] || "Team Member",
+      senderPhoto: sender?.photoURL || null,
       text: text.trim(),
       createdAt: serverTimestamp(),
     });
@@ -121,13 +124,28 @@ export const subscribeToChannelMessages = (channel, callback) => {
       }));
 
       const map = new Map();
-      (localMessages[channel] || []).forEach((m) =>
-        map.set(m.id, { ...m, createdAt: new Date(m.createdAt) })
-      );
+      (localMessages[channel] || []).forEach((lm) => {
+        const lmTime = new Date(lm.createdAt).getTime();
+        const isDuplicate = firestoreMsgs.some((fm) => {
+          if (fm.id === lm.id) return true;
+          const fmTime = fm.createdAt instanceof Date ? fm.createdAt.getTime() : new Date(fm.createdAt).getTime();
+          return (
+            fm.channel === lm.channel &&
+            fm.senderId === lm.senderId &&
+            fm.text === lm.text &&
+            Math.abs(fmTime - lmTime) < 60000
+          );
+        });
+
+        if (!isDuplicate) {
+          map.set(lm.id, { ...lm, createdAt: new Date(lm.createdAt) });
+        }
+      });
+
       firestoreMsgs.forEach((m) => map.set(m.id, m));
 
       const combined = Array.from(map.values());
-      combined.sort((a, b) => (new Date(a.createdAt) - new Date(b.createdAt)));
+      combined.sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt));
       callback(combined);
     },
     (err) => {
@@ -140,3 +158,4 @@ export const subscribeToChannelMessages = (channel, callback) => {
     }
   );
 };
+
